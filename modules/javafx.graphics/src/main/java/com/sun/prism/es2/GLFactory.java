@@ -30,6 +30,7 @@ import com.sun.prism.Presentable;
 import com.sun.prism.PresentableState;
 import com.sun.prism.impl.PrismSettings;
 import com.sun.javafx.PlatformUtil;
+import java.lang.reflect.InvocationTargetException;
 import java.util.Arrays;
 import java.util.HashMap;
 
@@ -67,7 +68,12 @@ abstract class GLFactory {
             if ("monocle".equals(PlatformUtil.getEmbeddedType())) {
                 loader = new FactoryLoader("com.sun.prism.es2.MonocleGLFactory");
             } else {
-                if (isGtk4Glass()) {
+                if (isGtk4Glass() && PlatformUtil.isStaticBuild()) {
+                    // prism_es2_egl is not built in a static build
+                    loader = null;
+                    System.err.println("GLFactory.static - The ES2 pipeline of the GTK 4 glass"
+                            + " (EGL) is not available in a static build");
+                } else if (isGtk4Glass()) {
                     // The GTK 4 glass runs only on Wayland, where its windows
                     // have no native window: EGL on a render node, with the
                     // frames presented as dma-bufs
@@ -113,11 +119,19 @@ abstract class GLFactory {
                 try {
                     return (GLFactory) Class.forName(factoryClassName).getDeclaredConstructor().newInstance();
                 } catch (Throwable t) {
-                    System.err.println("GLFactory.static - Platform: "
+                    Throwable cause = t instanceof InvocationTargetException e && e.getCause() != null
+                            ? e.getCause() : t;
+                    String message = "GLFactory.static - Platform: "
                             + System.getProperty("os.name")
                             + " - not available: "
-                            + factoryClassName);
-                    t.printStackTrace();
+                            + factoryClassName;
+                    if (cause instanceof UnsatisfiedLinkError) {
+                        // The native library, or one it links to, is missing
+                        System.err.println(message + ": " + cause.getMessage());
+                    } else {
+                        System.err.println(message);
+                        t.printStackTrace();
+                    }
                 }
             }
 

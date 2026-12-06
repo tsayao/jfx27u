@@ -292,8 +292,10 @@ struct ContextInfoRec {
 #ifdef IS_LINUX_EGL
     char *eglExtensionStr;
 #endif
-#ifdef IS_LINUX_GLX
+#if defined(IS_LINUX_GLX) || defined(IS_MONOCLE_EGL)
     char *glxExtensionStr;
+#endif
+#ifdef IS_LINUX_GLX
     PFNGLXSWAPINTERVALSGIPROC glXSwapIntervalSGI;
 #endif
 #endif /* LINUX || SOLARIS */

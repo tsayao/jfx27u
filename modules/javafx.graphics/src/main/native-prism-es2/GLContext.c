@@ -100,7 +100,7 @@ void deleteCtxInfo(ContextInfo *ctxInfo) {
 #endif
 
 #ifdef UNIX
-#ifdef IS_LINUX_GLX
+#if defined(IS_LINUX_GLX) || defined(IS_MONOCLE_EGL)
     if (ctxInfo->glxExtensionStr != NULL) {
         free(ctxInfo->glxExtensionStr);
     }

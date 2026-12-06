@@ -106,6 +106,8 @@ final class Gtk4Compositor {
     // GTK could not import a dma-buf of the pipeline, as one in the memory of
     // another GPU: the pipeline then presents its pixels
     private volatile boolean importFailed;
+    // Asks the window for a new frame
+    private final Runnable repaint;
 
     /**
      * Creates the DMA-BUF compositor. Builds the widget hierarchy:
@@ -125,8 +127,12 @@ final class Gtk4Compositor {
      * Offloading is disabled when GTK blurs the area behind the window with a
      * CSS {@code backdrop-filter}, because GTK 4.24 then shows nothing of the
      * window while the texture is offloaded.
+     *
+     * @param repaint asks the window for a new frame, painted with its pixels
+     *        once GTK could not import a dma-buf
      */
-    Gtk4Compositor(boolean offload) {
+    Gtk4Compositor(boolean offload, Runnable repaint) {
+        this.repaint = repaint;
         this.picture = GtkPicture.create();
 
         picture.setContentFit(Gtk.CONTENT_FIT_FILL);
@@ -209,6 +215,8 @@ final class Gtk4Compositor {
             System.err.println("Glass GTK 4: GTK cannot import the frames of the pipeline as dma-bufs;"
                     + " their pixels are uploaded instead");
             importFailed = true;
+            // The failed frame is not shown: the next one is uploaded instead
+            repaint.run();
             return;
         }
         picture.setPaintable(texture);

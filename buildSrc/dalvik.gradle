@@ -690,7 +690,7 @@ DALVIK.prismES2.monocle.nativeSource = [
 ]
 DALVIK.prismES2.monocle.compiler = compiler
 DALVIK.prismES2.monocle.ccFlags = [ccFlags, ccWarnFlags, ccArchFlags, ccOptFlags,
-    ccDebugFlags, ccDefaultIncludeFlags, "-DIS_EGLFB"].flatten()
+    ccDebugFlags, ccDefaultIncludeFlags, "-DIS_MONOCLE_EGLFB"].flatten()
 DALVIK.prismES2.monocle.linker = linker
 DALVIK.prismES2.monocle.linkFlags = [linkFlags, "-ldl", "-llog", "-lGLESv2", "-lEGL"].flatten()
 DALVIK.prismES2.monocle.lib = "prism_es2_monocle"

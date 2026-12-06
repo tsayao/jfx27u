@@ -34,6 +34,7 @@
 #include "com_sun_prism_es2_LinuxGLContext.h"
 
 extern const char* eglGetErrorString(EGLint error);
+extern void deleteCtxInfo(ContextInfo *ctxInfo);
 extern void printAndReleaseResources(EGLDisplay eglDisplay, EGLSurface eglSurface, EGLContext eglContext,
                                      const char *message);
 
@@ -270,7 +271,9 @@ JNIEXPORT jlong JNICALL Java_com_sun_prism_es2_LinuxGLContext_nInitialize
     // Release context once we are all done
     if (!eglMakeCurrent(eglDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT)) {
         fprintf(stderr, "Prism ES2 Error: Initialize - eglMakeCurrent failed [%s]\n", eglGetErrorString(eglGetError()));
-        printAndReleaseResources(eglDisplay, EGL_NO_SURFACE, eglContext, NULL);
+        // Destroys the context and frees the strings of the structure
+        deleteCtxInfo(ctxInfo);
+        free(ctxInfo);
         return 0;
     }
 

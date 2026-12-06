@@ -345,7 +345,7 @@ ANDROID.prismES2.monocle.nativeSource = [
 ]
 ANDROID.prismES2.monocle.compiler = compiler
 ANDROID.prismES2.monocle.ccFlags = [ccFlags, ccWarnFlags, ccArchFlags, ccOptFlags,
-    ccDebugFlags, ccDefaultIncludeFlags, "-DIS_EGLFB"].flatten()
+    ccDebugFlags, ccDefaultIncludeFlags, "-DIS_MONOCLE_EGLFB"].flatten()
 ANDROID.prismES2.monocle.linker = linker
 ANDROID.prismES2.monocle.linkFlags = IS_STATIC_BUILD ? [linkFlags].flatten() : [linkFlags, "-ldl", "-llog", "-lGLESv2", "-lEGL"].flatten()
 ANDROID.prismES2.monocle.lib = "prism_es2_monocle"

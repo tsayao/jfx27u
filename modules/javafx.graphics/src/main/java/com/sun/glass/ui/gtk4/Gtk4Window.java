@@ -328,7 +328,7 @@ public class Gtk4Window extends Window implements DmaBufPresenter {
      * container, which is the host of the accessibility of the scene.
      */
     private void createContent() {
-        compositor = new Gtk4Compositor(true);
+        compositor = new Gtk4Compositor(true, this::requestRepaint);
         viewWidget = compositor.getWidget();
         viewWidget.setFocusable(true);
         viewWidget.setCanFocus(true);
