@@ -25,8 +25,12 @@
 
 package com.sun.prism.es2;
 
+import com.sun.glass.utils.NativeLibLoader;
+import com.sun.prism.Presentable;
+import com.sun.prism.PresentableState;
 import com.sun.prism.impl.PrismSettings;
 import com.sun.javafx.PlatformUtil;
+import java.util.Arrays;
 import java.util.HashMap;
 
 abstract class GLFactory {
@@ -58,41 +62,82 @@ abstract class GLFactory {
      * Instantiate singleton factories if available, the OS native ones.
      */
     static {
-
-        final String factoryClassName;
+        final FactoryLoader loader;
         if (PlatformUtil.isUnix()) {
-            if ("monocle".equals(PlatformUtil.getEmbeddedType()))
-                factoryClassName = "com.sun.prism.es2.MonocleGLFactory";
-            else
-                factoryClassName = "com.sun.prism.es2.X11GLFactory";
+            if ("monocle".equals(PlatformUtil.getEmbeddedType())) {
+                loader = new FactoryLoader("com.sun.prism.es2.MonocleGLFactory");
+            } else {
+                if (isGtk4Glass()) {
+                    // The GTK 4 glass runs only on Wayland, where its windows
+                    // have no native window: EGL on a render node, with the
+                    // frames presented as dma-bufs
+                    loader = new FactoryLoader("com.sun.prism.es2.LinuxEGLGBMFactory");
+                } else {
+                    // The GTK 3 glass (X11)
+                    loader = new FactoryLoader("com.sun.prism.es2.LinuxGLXFactory");
+                }
+            }
         } else if (PlatformUtil.isWindows()) {
-            factoryClassName = "com.sun.prism.es2.WinGLFactory";
+            loader = new FactoryLoader("com.sun.prism.es2.WinGLFactory");
         } else if (PlatformUtil.isMac()) {
-            factoryClassName = "com.sun.prism.es2.MacGLFactory";
+            loader = new FactoryLoader("com.sun.prism.es2.MacGLFactory");
         } else if (PlatformUtil.isIOS()) {
-            factoryClassName = "com.sun.prism.es2.IOSGLFactory";
+            loader = new FactoryLoader("com.sun.prism.es2.IOSGLFactory");
         } else if (PlatformUtil.isAndroid()) {
-            factoryClassName = "com.sun.prism.es2.MonocleGLFactory";
+            loader = new FactoryLoader("com.sun.prism.es2.MonocleGLFactory");
         } else {
-            factoryClassName = null;
+            loader = null;
             System.err.println("GLFactory.static - No Platform Factory for: " + System.getProperty("os.name"));
         }
+
         if (PrismSettings.verbose) {
-            System.out.println("GLFactory using " + factoryClassName);
+            System.out.println("GLFactory using " + loader);
         }
 
-        GLFactory factory = null;
-        try {
-            factory = (factoryClassName == null) ? null :
-                (GLFactory)Class.forName(factoryClassName).getDeclaredConstructor().newInstance();
-        } catch (Throwable t) {
-            System.err.println("GLFactory.static - Platform: "
-                    + System.getProperty("os.name")
-                    + " - not available: "
-                    + factoryClassName);
-            t.printStackTrace();
+        platformFactory = loader == null ? null : loader.load();
+    }
+
+    /** Whether the GTK 4 glass was selected with -Dglass.platform=gtk4. */
+    static boolean isGtk4Glass() {
+        return "gtk4".equalsIgnoreCase(System.getProperty("glass.platform"));
+    }
+
+    private static class FactoryLoader {
+        private final String[] factoryClassNames;
+        FactoryLoader(String... factoryClassNames) {
+            this.factoryClassNames = factoryClassNames;
         }
-        platformFactory = factory;
+
+        GLFactory load() {
+            for (String factoryClassName : factoryClassNames) {
+                try {
+                    return (GLFactory) Class.forName(factoryClassName).getDeclaredConstructor().newInstance();
+                } catch (Throwable t) {
+                    System.err.println("GLFactory.static - Platform: "
+                            + System.getProperty("os.name")
+                            + " - not available: "
+                            + factoryClassName);
+                    t.printStackTrace();
+                }
+            }
+
+            return null;
+        }
+
+        @Override
+        public String toString() {
+            return "{" + Arrays.toString(factoryClassNames) + "}";
+        }
+    }
+
+    static void loadNativeLib(String libName) {
+        if (PrismSettings.verbose) {
+            System.out.println("Loading ES2 native library ... " + libName);
+        }
+        NativeLibLoader.loadLibrary(libName);
+        if (PrismSettings.verbose) {
+            System.out.println("\tsucceeded.");
+        }
     }
 
     /**
@@ -160,6 +205,19 @@ abstract class GLFactory {
     }
 
     abstract GLContext createGLContext(long nativeCtxInfo);
+
+    /**
+     * Creates the presentable of a window that has no native window to draw
+     * to, or returns null to use a swap chain of the native window.
+     */
+    Presentable createPresentable(ES2Context context, PresentableState pState) {
+        return null;
+    }
+
+    /** Whether the swap of the buffers can wait for the vertical retrace. */
+    boolean isVsyncSupported() {
+        return true;
+    }
 
     abstract GLContext createGLContext(GLDrawable drawable,
             GLPixelFormat pixelFormat, GLContext shareCtx, boolean vSyncRequest);

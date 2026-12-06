@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2012, 2013, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2012, 2024, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -54,7 +54,7 @@ void deletePixelFormatInfo(PixelFormatInfo *pfInfo) {
     }
 #endif
 
-#ifdef IS_GLX
+#ifdef IS_LINUX_GLX
     if (pfInfo->display != NULL) {
         if (pfInfo->dummyWin != None) {
             XDestroyWindow(pfInfo->display, pfInfo->dummyWin);
@@ -64,6 +64,9 @@ void deletePixelFormatInfo(PixelFormatInfo *pfInfo) {
         }
     }
 #endif
+
+// On EGL (GBM) the display is shared by all the pixel formats and contexts
+
     // Initialize structure to all zeros
     memset(pfInfo, 0, sizeof (PixelFormatInfo));
 }

@@ -47,14 +47,16 @@ public abstract class View {
         String force = System.getProperty("glass.accessible.force");
         if (force != null) return Boolean.parseBoolean(force);
 
-        /* By default accessibility is enabled for Mac 10.9 or greater and Windows 7 or greater. */
+        /* By default accessibility is enabled for Mac 10.9 or greater, Windows 7 or greater and GTK 4. */
         try {
             String platform = Platform.determinePlatform();
             String major = System.getProperty("os.version").replaceFirst("(\\d+)\\.\\d+.*", "$1");
             String minor = System.getProperty("os.version").replaceFirst("\\d+\\.(\\d+).*", "$1");
             int v = Integer.parseInt(major) * 100 + Integer.parseInt(minor);
             return (platform.equals(Platform.MAC) && v >= 1009) ||
-                   (platform.equals(Platform.WINDOWS) && v >= 601);
+                   (platform.equals(Platform.WINDOWS) && v >= 601) ||
+                   // The GTK 4 glass exposes the scene to AT-SPI through GtkAccessible
+                   platform.equals(Platform.GTK4);
         } catch (Exception e) {
             return false;
         }

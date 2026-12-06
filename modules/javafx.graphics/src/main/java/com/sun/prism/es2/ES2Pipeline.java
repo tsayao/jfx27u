@@ -45,21 +45,9 @@ public class ES2Pipeline extends GraphicsPipeline {
     private static boolean es2Enabled;
     private static boolean isEglfb = false;
 
-    static {
-        String libName = "prism_es2";
 
-        String eglType = PlatformUtil.getEmbeddedType();
-        if ("monocle".equals(eglType)) {
-            isEglfb = true;
-            libName = "prism_es2_monocle";
-        }
-        if (PrismSettings.verbose) {
-            System.out.println("Loading ES2 native library ... " + libName);
-        }
-        NativeLibLoader.loadLibrary(libName);
-        if (PrismSettings.verbose) {
-            System.out.println("\tsucceeded.");
-        }
+    static {
+        loadNativeLib();
 
         // Initialize the prism-es2 pipe and a handler of it
         glFactory = GLFactory.getFactory();
@@ -96,6 +84,21 @@ public class ES2Pipeline extends GraphicsPipeline {
     private static Thread creator;
     private static final ES2Pipeline theInstance;
     private static ES2ResourceFactory factories[];
+
+    private static void loadNativeLib() {
+        String libName = "prism_es2";
+
+        String eglType = PlatformUtil.getEmbeddedType();
+        if ("monocle".equals(eglType)) {
+            isEglfb = true;
+            libName = "prism_es2_monocle";
+        } else if (PlatformUtil.isLinux()) {
+            // The factory loads its own library: GLX (X11) or EGL (Wayland)
+            return;
+        }
+
+        GLFactory.loadNativeLib(libName);
+    }
 
     public static ES2Pipeline getInstance() {
         return theInstance;
@@ -208,7 +211,7 @@ public class ES2Pipeline extends GraphicsPipeline {
 
     @Override
     public boolean isVsyncSupported() {
-        return true;
+        return glFactory.isVsyncSupported();
     }
 
     @Override

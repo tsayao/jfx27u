@@ -100,7 +100,8 @@ public class ES2ResourceFactory extends BaseShaderFactory {
 
     @Override
     public Presentable createPresentable(PresentableState pState) {
-        return new ES2SwapChain(context, pState);
+        Presentable presentable = ES2Pipeline.glFactory.createPresentable(context, pState);
+        return presentable != null ? presentable : new ES2SwapChain(context, pState);
     }
 
     @Override

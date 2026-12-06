@@ -31,6 +31,7 @@ final class Platform {
     public static final String MAC = "Mac";
     public static final String WINDOWS = "Win";
     public static final String GTK = "Gtk";
+    public static final String GTK4 = "Gtk4";
     public static final String IOS = "Ios";
     public static final String HEADLESS = "Headless";
     public static final String UNKNOWN = "unknown";
@@ -52,6 +53,8 @@ final class Platform {
                    type = GTK;
                 else if (userPlatform.equals("gtk"))
                    type = GTK;
+                else if (userPlatform.equalsIgnoreCase("gtk4"))
+                   type = GTK4;
                 else if (userPlatform.equals("ios"))
                    type = IOS;
                 else if (userPlatform.equals("headless"))

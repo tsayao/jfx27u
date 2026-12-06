@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2012, 2022, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2012, 2024, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -100,18 +100,29 @@ void deleteCtxInfo(ContextInfo *ctxInfo) {
 #endif
 
 #ifdef UNIX
+#ifdef IS_LINUX_GLX
     if (ctxInfo->glxExtensionStr != NULL) {
         free(ctxInfo->glxExtensionStr);
     }
-    if (ctxInfo->context != NULL) {
-#if defined(IS_GLX)
-        glXDestroyContext(ctxInfo->display, ctxInfo->context);
 #endif
-#ifdef IS_EGL
+#ifdef IS_LINUX_EGL
+    if (ctxInfo->eglExtensionStr != NULL) {
+        free(ctxInfo->eglExtensionStr);
+    }
+#endif
+    if (ctxInfo->context != NULL) {
+#if defined(IS_MONOCLE_EGL)
         eglDestroyContext(ctxInfo->display, ctxInfo->context);
+#endif
+#if defined(IS_LINUX_EGL)
+        eglDestroyContext(ctxInfo->eglDisplay, ctxInfo->context);
+#endif
+#ifdef IS_LINUX_GLX
+        glXDestroyContext(ctxInfo->display, ctxInfo->context);
 #endif
     }
 #endif
+
     // Initialize structure to all zeros
     memset(ctxInfo, 0, sizeof (ContextInfo));
 }
@@ -429,7 +440,7 @@ GLuint createAndAttachRenderBuffer(ContextInfo *ctxInfo, GLsizei width, GLsizei 
             || (ctxInfo->glBindRenderbuffer == NULL)
             || (ctxInfo->glRenderbufferStorage == NULL)
             || (ctxInfo->glFramebufferRenderbuffer == NULL)
-#ifndef IS_EGL
+#ifndef IS_MONOCLE_EGL
             || (ctxInfo->glRenderbufferStorageMultisample == NULL)
 #endif
             || (ctxInfo->glCheckFramebufferStatus == NULL)
@@ -438,7 +449,7 @@ GLuint createAndAttachRenderBuffer(ContextInfo *ctxInfo, GLsizei width, GLsizei 
     }
 
     if (attachment == GL_DEPTH_ATTACHMENT) {
-#ifdef IS_EGL
+#ifdef IS_MONOCLE_EGL
         internalFormat = GL_DEPTH_COMPONENT16;
 #else
         internalFormat = GL_DEPTH_COMPONENT;
@@ -449,7 +460,7 @@ GLuint createAndAttachRenderBuffer(ContextInfo *ctxInfo, GLsizei width, GLsizei 
     // create a depth buffer
     ctxInfo->glGenRenderbuffers(1, &rbID);
     ctxInfo->glBindRenderbuffer(GL_RENDERBUFFER, rbID);
-#ifdef IS_EGL
+#ifdef IS_MONOCLE_EGL
     ctxInfo->glRenderbufferStorage(GL_RENDERBUFFER, internalFormat, width, height);
 #else
     if (msaa) {
@@ -1266,7 +1277,7 @@ JNIEXPORT void JNICALL Java_com_sun_prism_es2_GLContext_nUpdateViewport
  */
 JNIEXPORT void JNICALL Java_com_sun_prism_es2_GLContext_nSetMSAA
 (JNIEnv *env, jclass class, jlong nativeCtxInfo, jboolean msaa) {
-#ifndef IS_EGL
+#ifndef IS_MONOCLE_EGL
     ContextInfo *ctxInfo = (ContextInfo *) jlong_to_ptr(nativeCtxInfo);
     if (ctxInfo == NULL) {
         return;
@@ -1756,7 +1767,7 @@ JNIEXPORT void JNICALL Java_com_sun_prism_es2_GLContext_nSetDeviceParametersFor2
     ctxInfo->state.cullMode = GL_BACK;
     glDisable(GL_CULL_FACE);
     ctxInfo->state.cullEnable = JNI_FALSE;
-#ifndef IS_EGL
+#ifndef IS_MONOCLE_EGL
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 #endif
     ctxInfo->state.fillMode = GL_FILL;
@@ -1791,7 +1802,7 @@ JNIEXPORT void JNICALL Java_com_sun_prism_es2_GLContext_nSetDeviceParametersFor3
     glCullFace(GL_BACK);
     ctxInfo->state.cullMode = GL_BACK;
     glFrontFace(GL_CW); // set clockwise order as front-facing
-#ifndef IS_EGL
+#ifndef IS_MONOCLE_EGL
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 #endif
     ctxInfo->state.fillMode = GL_FILL;
@@ -2226,7 +2237,7 @@ JNIEXPORT void JNICALL Java_com_sun_prism_es2_GLContext_nSetMaterial
 }
 
 void setPolyonMode(ContextInfo *ctxInfo, MeshViewInfo *mvInfo) {
-#ifndef IS_EGL
+#ifndef IS_MONOCLE_EGL
     if (mvInfo->fillMode != ctxInfo->state.fillMode) {
         glPolygonMode(GL_FRONT_AND_BACK, mvInfo->fillMode);
         ctxInfo->state.fillMode = mvInfo->fillMode;
