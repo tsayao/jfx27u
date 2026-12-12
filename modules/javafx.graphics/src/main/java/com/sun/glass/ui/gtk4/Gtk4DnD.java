@@ -45,7 +45,6 @@ import com.sun.glass.ui.gtk4.wrappers.GdkTexture;
 import com.sun.glass.ui.gtk4.wrappers.GtkDragIcon;
 import com.sun.glass.ui.gtk4.wrappers.GtkPicture;
 
-import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.lang.invoke.MethodHandles;
 import java.nio.ByteBuffer;
@@ -242,7 +241,7 @@ final class Gtk4DnD {
 
     /** Runs a nested event loop until the drag is dropped or cancelled. */
     private static void runDragLoop(GdkDrag drag) {
-        Gtk4SignalHelper signals = new Gtk4SignalHelper(Arena.ofConfined(), MethodHandles.lookup());
+        Gtk4SignalHelper signals = new Gtk4SignalHelper(MethodHandles.lookup());
         DragListener listener = new DragListener();
         signals.connect(drag, "dnd-finished", listener, "onFinished", void.class, GObject.class);
         signals.connect(drag, "cancel", listener, "onCancel", void.class, GObject.class, int.class);
@@ -256,7 +255,7 @@ final class Gtk4DnD {
         } finally {
             dragLoop = null;
             currentDrag = null;
-            signals.disconnectAllSignals();
+            signals.release();
         }
     }
 

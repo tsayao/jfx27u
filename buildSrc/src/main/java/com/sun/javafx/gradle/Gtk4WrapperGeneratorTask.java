@@ -790,7 +790,7 @@ public class Gtk4WrapperGeneratorTask extends DefaultTask {
         if ("0".equals(attr(node, "introspectable")) || cId.isEmpty()) {
             return null;
         }
-        ReturnInfo ret = isCtor ? new ReturnInfo(classCType, false, -1) : parseReturn(node, nsName, targetKeys);
+        ReturnInfo ret = isCtor ? new ReturnInfo(classCType, false, false, -1) : parseReturn(node, nsName, targetKeys);
         List<ParamDef> params = ret != null ? parseParams(node, nsName, targetKeys) : null;
         if (params == null) {
             return null;
@@ -813,13 +813,14 @@ public class Gtk4WrapperGeneratorTask extends DefaultTask {
         md.isStatic = isCtor;
         md.isCtor = isCtor;
         md.returnTransferFull = ret.transferFull();
+        md.returnTransferContainer = ret.transferContainer();
         md.returnLengthExpr = returnLengthExpr;
         md.throwsError = "1".equals(attr(node, "throws"));
         return md;
     }
 
     /** The return value of a function: its Java type, its ownership and, for a byte[], the index of its length. */
-    private record ReturnInfo(String type, boolean transferFull, int lengthIndex) {}
+    private record ReturnInfo(String type, boolean transferFull, boolean transferContainer, int lengthIndex) {}
 
     private ReturnInfo parseReturn(Element node, String nsName, Set<String> targetKeys) {
         List<Element> retValues = childElements(node, "return-value");
@@ -833,7 +834,8 @@ public class Gtk4WrapperGeneratorTask extends DefaultTask {
         }
         int lengthIndex = "byte[]".equals(type)
                 ? Integer.parseInt(attr(childElements(ret, "array").get(0), "length")) : -1;
-        return new ReturnInfo(type, "full".equals(attr(ret, "transfer-ownership")), lengthIndex);
+        String transfer = attr(ret, "transfer-ownership");
+        return new ReturnInfo(type, "full".equals(transfer), "container".equals(transfer), lengthIndex);
     }
 
     /** The parameters of a function, or null when one of them cannot be wrapped, as varargs. */
@@ -1773,6 +1775,9 @@ public class Gtk4WrapperGeneratorTask extends DefaultTask {
         if ("byte[]".equals(returnType)) {
             return "readBytes(_r, " + method.returnLengthExpr + ", " + method.returnTransferFull + ")";
         }
+        if ("String[]".equals(returnType) && method.returnTransferContainer) {
+            return "readStringContainer(_r)";
+        }
         return convertNativeExpr(returnType, "_r", method.returnTransferFull);
     }
 
@@ -1956,7 +1961,7 @@ public class Gtk4WrapperGeneratorTask extends DefaultTask {
             String rt = m.returnType != null ? m.returnType : "void";
             result.add("rethrow");
             if ("String".equals(rt)) result.add("readString");
-            if ("String[]".equals(rt)) result.add("readStringArray");
+            if ("String[]".equals(rt)) result.add(m.returnTransferContainer ? "readStringContainer" : "readStringArray");
             if (m.throwsError) result.add("checkError");
             if ("byte[]".equals(rt)) result.add("readBytes");
             for (ParamDef p : m.params) {
@@ -2030,6 +2035,8 @@ public class Gtk4WrapperGeneratorTask extends DefaultTask {
         public boolean isStatic;
         public boolean isCtor;
         public boolean returnTransferFull;
+        // the caller owns the returned array, but not its elements
+        public boolean returnTransferContainer;
         // length of a returned byte[], read from an implicit out parameter
         public String returnLengthExpr;
         public boolean throwsError;

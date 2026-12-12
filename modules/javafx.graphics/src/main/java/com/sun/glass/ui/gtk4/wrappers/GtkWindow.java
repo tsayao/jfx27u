@@ -192,14 +192,14 @@ public class GtkWindow extends GtkWidget implements GtkNative, GtkRoot {
         }
     }
 
-    public GObject getGroup() {
+    public GtkWindowGroup getGroup() {
         MemorySegment _r;
         try {
             _r = (MemorySegment) H.GET_GROUP.get().invokeExact(ptr);
         } catch (Throwable _t) {
             throw rethrow(_t);
         }
-        return new GObject(_r != null ? _r : MemorySegment.NULL);
+        return new GtkWindowGroup(_r != null ? _r : MemorySegment.NULL);
     }
 
     public boolean getHandleMenubarAccel() {

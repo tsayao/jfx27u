@@ -25,27 +25,34 @@
 package com.sun.glass.ui.gtk4;
 
 import com.sun.glass.ui.View;
+import com.sun.glass.ui.gtk4.wrappers.GdkDisplay;
 import com.sun.glass.ui.gtk4.wrappers.GdkEvent;
 import com.sun.glass.ui.gtk4.wrappers.GdkRectangle;
 import com.sun.glass.ui.gtk4.wrappers.GtkIMContext;
 import com.sun.glass.ui.gtk4.wrappers.GtkIMMulticontext;
 import com.sun.glass.ui.gtk4.wrappers.GtkWidget;
 
-import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.lang.invoke.MethodHandles;
 
 /**
  * Input method support for a view, following the GTK 3 toolkit.
+ * <p>
+ * The context lives as long as the view is attached to its window, and only
+ * loses the focus when the input method is disabled: GTK still uses it after
+ * a commit, whose handler may move the focus to a node without input method.
  */
 final class Gtk4IMEHandler {
 
     private static final Gtk4Log.Category IME = Gtk4Log.Category.IME;
 
+    // Whether GTK had the time to get the text input of the compositor
+    private static boolean textInputReady;
+
     private final Gtk4View view;
     private final GtkWidget clientWidget;
-    private final Gtk4SignalHelper signals;
-
+    // The handlers of the context, released with it
+    private Gtk4SignalHelper signals;
     private GtkIMContext imContext;
     private boolean imeEnabled;
     private boolean imeOnPreedit;
@@ -53,10 +60,9 @@ final class Gtk4IMEHandler {
     private boolean imeInPreeditWindow;
     private boolean imeSendKeypress;
 
-    Gtk4IMEHandler(Gtk4View view, GtkWidget clientWidget, Arena arena) {
+    Gtk4IMEHandler(Gtk4View view, GtkWidget clientWidget) {
         this.view = view;
         this.clientWidget = clientWidget;
-        this.signals = new Gtk4SignalHelper(arena, MethodHandles.lookup());
     }
 
     void enableOrResetIME() {
@@ -68,12 +74,14 @@ final class Gtk4IMEHandler {
             imContext = GtkIMMulticontext.create();
             imContext.setClientWidget(clientWidget);
             imContext.setUsePreedit(true);
+            signals = new Gtk4SignalHelper(MethodHandles.lookup());
             signals.connect(imContext, "preedit-start", this, "onPreeditStart", void.class, GtkIMContext.class);
             signals.connect(imContext, "preedit-changed", this, "onPreeditChanged", void.class, GtkIMContext.class);
             signals.connect(imContext, "preedit-end", this, "onPreeditEnd", void.class, GtkIMContext.class);
             signals.connect(imContext, "commit", this, "onCommit", void.class, GtkIMContext.class, String.class);
         }
         imContext.reset();
+        awaitTextInput();
         imContext.focusIn();
         imeOnPreedit = false;
         imeEnabled = true;
@@ -81,16 +89,50 @@ final class Gtk4IMEHandler {
         imeInPreeditWindow = false;
     }
 
+    /**
+     * Waits, the first time, for the text input of the compositor, which the
+     * reset of the first context asked for. Until GTK has it, a context that
+     * loses the focus stays its current one, even once it is freed, and GTK
+     * crashes when the text input enters the window (GTK 4.24).
+     */
+    private static void awaitTextInput() {
+        if (!textInputReady) {
+            textInputReady = true;
+            GdkDisplay.getDefault().sync();
+        }
+    }
+
     void disable() {
         Gtk4Log.log(IME, "disable");
-        if (imContext != null) {
-            signals.disconnectAllSignals();
-            imContext.focusOut();
-            imContext.setClientWidget(null);
-            imContext.unref();
-            imContext = null;
-        }
+        // First, as losing the focus ends the preedit, which is not for the view any more
         imeEnabled = false;
+        imeOnPreedit = false;
+        imeSendKeypress = false;
+        if (imContext != null) {
+            imContext.focusOut();
+        }
+    }
+
+    /**
+     * Releases the context, when the view is detached or its window destroyed.
+     * This may be called from a handler of the context, which GTK uses after
+     * it: the context, and its widget, are released later.
+     */
+    void dispose() {
+        disable();
+        if (imContext == null) {
+            return;
+        }
+        signals.release();
+        signals = null;
+        GtkIMContext context = imContext;
+        imContext = null;
+        clientWidget.ref();
+        Gtk4Application.releaseLater(() -> {
+            context.setClientWidget(null);
+            context.unref();
+            clientWidget.unref();
+        });
     }
 
     boolean isEnabled() {
@@ -133,12 +175,18 @@ final class Gtk4IMEHandler {
 
     @SuppressWarnings("unused")
     void onPreeditStart(GtkIMContext context) {
+        if (!imeEnabled) {
+            return;
+        }
         Gtk4Log.log(IME, "onPreeditStart");
         imeOnPreedit = true;
     }
 
     @SuppressWarnings("unused")
     void onPreeditChanged(GtkIMContext context) {
+        if (!imeEnabled) {
+            return;
+        }
         imeOnPreedit = true;
         updateCaretPos();
         String[] text = new String[1];
@@ -156,7 +204,7 @@ final class Gtk4IMEHandler {
 
     @SuppressWarnings("unused")
     void onCommit(GtkIMContext context, String str) {
-        if (str == null) {
+        if (!imeEnabled || str == null) {
             return;
         }
         Gtk4Log.log(IME, "onCommit: '%s' inPreeditWindow=%b onKeyEvent=%b",

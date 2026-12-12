@@ -47,6 +47,7 @@ import com.sun.glass.ui.gtk4.wrappers.GtkEventControllerMotion;
 import com.sun.glass.ui.gtk4.wrappers.GtkNative;
 import com.sun.glass.ui.gtk4.wrappers.GtkWidget;
 
+import java.lang.invoke.MethodHandles;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -75,8 +76,8 @@ public class Gtk4View extends View {
 
     private Gtk4Window window;
     private GtkWidget viewWidget;
+    // The event controllers and their handlers, released when the view is detached
     private Gtk4SignalHelper signals;
-    private final GtkEventController[] controllers = new GtkEventController[4];
 
     // The view and position of the last button press, where a drag starts
     private static Gtk4View lastPressedView;
@@ -124,7 +125,6 @@ public class Gtk4View extends View {
 
     @Override
     protected boolean _close(long ptr) {
-        disableIME();
         detach();
         this.ptr = 0;
         return true;
@@ -172,42 +172,40 @@ public class Gtk4View extends View {
     // ---------------------------------------------------------------------
     // Attachment to a window
 
-    void attach(Gtk4Window window, GtkWidget viewWidget, Gtk4SignalHelper signals) {
+    void attach(Gtk4Window window, GtkWidget viewWidget) {
         this.window = window;
         this.viewWidget = viewWidget;
-        this.signals = signals;
-        controllers[0] = addEventController();
-        controllers[1] = addMotionController();
+        signals = new Gtk4SignalHelper(MethodHandles.lookup());
+        addEventController();
+        addMotionController();
         GtkWidget keyWidget = window.isPopup() ? null : window.getKeyWidget();
         if (keyWidget != null) {
-            controllers[2] = addKeyController(keyWidget);
+            addKeyController(keyWidget);
         }
-        controllers[3] = addDropTarget();
+        addDropTarget();
         if (imEnabled) {
             enableOrResetIME();
         }
     }
 
     /** The pointer, touch and scroll events of the view. */
-    private GtkEventController addEventController() {
+    private void addEventController() {
         GtkEventControllerLegacy legacy = GtkEventControllerLegacy.create();
         signals.addController(viewWidget, legacy);
         signals.connect(legacy, "event", this, "onEvent", int.class, GtkEventController.class, GdkEvent.class);
-        return legacy;
     }
 
     /** The pointer entering and leaving the view. */
-    private GtkEventController addMotionController() {
+    private void addMotionController() {
         GtkEventControllerMotion motion = GtkEventControllerMotion.create();
         signals.addController(viewWidget, motion);
         signals.connect(motion, "enter", this, "onEnter",
                 void.class, GtkEventController.class, double.class, double.class);
         signals.connect(motion, "leave", this, "onLeave", void.class, GtkEventController.class);
-        return motion;
     }
 
     /** The keys, in the capture phase, so GTK key bindings (focus navigation, F10) do not run. */
-    private GtkEventController addKeyController(GtkWidget keyWidget) {
+    private void addKeyController(GtkWidget keyWidget) {
         GtkEventControllerKey key = GtkEventControllerKey.create();
         key.setPropagationPhase(Gtk.PHASE_CAPTURE);
         signals.addController(keyWidget, key);
@@ -215,11 +213,10 @@ public class Gtk4View extends View {
                 int.class, GtkEventController.class, int.class, int.class, int.class);
         signals.connect(key, "key-released", this, "onKeyReleased",
                 void.class, GtkEventController.class, int.class, int.class, int.class);
-        return key;
     }
 
     /** The drops of drag and drop, with any action. */
-    private GtkEventController addDropTarget() {
+    private void addDropTarget() {
         GtkDropTargetAsync dropTarget = GtkDropTargetAsync.create(null,
                 Gdk.ACTION_COPY | Gdk.ACTION_MOVE | Gdk.ACTION_LINK);
         signals.addController(viewWidget, dropTarget);
@@ -233,17 +230,10 @@ public class Gtk4View extends View {
                 void.class, GtkEventController.class, GdkDrop.class);
         signals.connect(dropTarget, "drop", this, "onDrop",
                 int.class, GtkEventController.class, GdkDrop.class, double.class, double.class);
-        return dropTarget;
     }
 
     void detach() {
-        disableIME();
-        for (int i = 0; i < controllers.length; i++) {
-            if (controllers[i] != null && signals != null) {
-                signals.removeController(controllers[i]);
-            }
-            controllers[i] = null;
-        }
+        releaseInput();
         exitPointer();
         pressedButtonsMask = 0;
         if (lastPressedView == this) {
@@ -251,7 +241,21 @@ public class Gtk4View extends View {
         }
         window = null;
         viewWidget = null;
-        signals = null;
+    }
+
+    /**
+     * Releases the input method and the event controllers of the view, when it
+     * is detached or its window destroyed.
+     */
+    void releaseInput() {
+        if (imeHandler != null) {
+            imeHandler.dispose();
+            imeHandler = null;
+        }
+        if (signals != null) {
+            signals.release();
+            signals = null;
+        }
     }
 
     // ---------------------------------------------------------------------
@@ -926,8 +930,9 @@ public class Gtk4View extends View {
     }
 
     private void enableOrResetIME() {
-        if (imeHandler == null && window != null && viewWidget != null) {
-            imeHandler = new Gtk4IMEHandler(this, viewWidget, window.getWindowArena());
+        // The signals are those of the widget the view is attached to
+        if (imeHandler == null && signals != null) {
+            imeHandler = new Gtk4IMEHandler(this, viewWidget);
         }
         if (imeHandler != null) {
             imeHandler.enableOrResetIME();
@@ -937,7 +942,6 @@ public class Gtk4View extends View {
     private void disableIME() {
         if (imeHandler != null) {
             imeHandler.disable();
-            imeHandler = null;
         }
     }
 

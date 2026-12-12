@@ -46,11 +46,31 @@ final class Gtk4SignalHelper {
     private final Arena arena;
     private final MethodHandles.Lookup lookup;
     private final List<SignalConnection> signalConnections = new ArrayList<>();
-    private final List<ControllerEntry> installedControllers = new ArrayList<>();
+    private final List<GtkEventController> installedControllers = new ArrayList<>();
 
+    /** A helper whose upcall stubs live as long as an arena of the caller. */
     Gtk4SignalHelper(Arena arena, MethodHandles.Lookup lookup) {
         this.arena = arena;
         this.lookup = lookup;
+    }
+
+    /**
+     * A helper with an arena of its own, for handlers that live less than the
+     * window or the application: {@link #release} frees their upcall stubs.
+     */
+    Gtk4SignalHelper(MethodHandles.Lookup lookup) {
+        this(Arena.ofConfined(), lookup);
+    }
+
+    /**
+     * Disconnects the handlers, removes the controllers and frees the upcall
+     * stubs of a helper with an arena of its own. The stubs are freed later,
+     * as this may be called from one of them.
+     */
+    void release() {
+        disconnectAllSignals();
+        removeAllControllers();
+        Gtk4Application.closeLater(arena);
     }
 
     MethodHandle typedHandle(Object receiver, String name, Class<?> returnType, Class<?>... paramTypes) {
@@ -145,42 +165,15 @@ final class Gtk4SignalHelper {
         // controller can still be removed after the widget released it
         controller.ref();
         widget.addController(controller);
-        installedControllers.add(new ControllerEntry(widget, controller));
+        installedControllers.add(controller);
     }
 
-    /**
-     * Removes a controller installed through this helper.
-     */
-    void removeController(GtkEventController controller) {
-        // Its handlers keep a reference to it, and to their receiver
-        disconnectSignals(controller);
-        for (var it = installedControllers.iterator(); it.hasNext(); ) {
-            ControllerEntry ce = it.next();
-            if (ce.controller().equals(controller)) {
-                it.remove();
-                release(ce);
-            }
-        }
-    }
-
-    private static void release(ControllerEntry ce) {
-        GtkWidget widget = ce.controller().getWidget();
+    private static void removeController(GtkEventController controller) {
+        GtkWidget widget = controller.getWidget();
         if (!widget.isNull()) {
-            widget.removeController(ce.controller());
+            widget.removeController(controller);
         }
-        ce.controller().unref();
-    }
-
-    /** Disconnects the handlers connected to the signals of an instance. */
-    void disconnectSignals(GObject instance) {
-        for (var it = signalConnections.iterator(); it.hasNext(); ) {
-            SignalConnection sc = it.next();
-            if (sc.instance().equals(instance)) {
-                it.remove();
-                GSignal.disconnect(sc.instance(), sc.handlerId());
-                sc.instance().unref();
-            }
-        }
+        controller.unref();
     }
 
     void disconnectAllSignals() {
@@ -191,16 +184,12 @@ final class Gtk4SignalHelper {
         signalConnections.clear();
     }
 
-    void removeAllControllers() {
-        for (ControllerEntry ce : installedControllers) {
-            release(ce);
-        }
+    private void removeAllControllers() {
+        installedControllers.forEach(Gtk4SignalHelper::removeController);
         installedControllers.clear();
     }
 
     private record SignalConnection(GObject instance, long handlerId) {}
-
-    private record ControllerEntry(GtkWidget widget, GtkEventController controller) {}
 
     static FunctionDescriptor buildDescriptor(Class<?> returnType, Class<?>... paramTypes) {
         MemoryLayout[] argLayouts = new MemoryLayout[paramTypes.length];

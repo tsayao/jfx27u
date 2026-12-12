@@ -61,6 +61,7 @@ import com.sun.glass.ui.gtk4.wrappers.GtkPopover;
 import com.sun.glass.ui.gtk4.wrappers.GtkWidget;
 import com.sun.glass.ui.gtk4.wrappers.GtkWindow;
 import com.sun.glass.ui.gtk4.wrappers.GtkWindowControls;
+import com.sun.glass.ui.gtk4.wrappers.GtkWindowGroup;
 import com.sun.glass.ui.DmaBufPresenter;
 import javafx.geometry.Dimension2D;
 
@@ -252,10 +253,6 @@ public class Gtk4Window extends Window implements DmaBufPresenter {
         return Optional.ofNullable(currentView);
     }
 
-    Arena getWindowArena() {
-        return windowArena;
-    }
-
     GtkWidget getViewWidget() {
         return viewWidget;
     }
@@ -352,9 +349,15 @@ public class Gtk4Window extends Window implements DmaBufPresenter {
         if (owner != null && owner.gtkWindow != null) {
             gtkWindow.setTransientFor(owner.gtkWindow);
         }
-        if (owner != null && (mask & Window.MODAL) != 0) {
-            gtkWindow.setModal(true);
-        }
+        // Modal stages are not modal for GTK: GNOME attaches modal windows to the
+        // center of their owner, where those of the same owner cover each other.
+        // Glass does the modality (setEnabled).
+        // Each window has its own group, after the transient parent puts it in
+        // that of the owner: the grab of a modal dialog of GTK, such as a file
+        // chooser, then holds only within its owner, not in all the windows
+        GtkWindowGroup group = GtkWindowGroup.create();
+        group.addWindow(gtkWindow);
+        group.unref();
         configureWindowContent(mask);
         connectToplevelSignals();
     }
@@ -550,13 +553,20 @@ public class Gtk4Window extends Window implements DmaBufPresenter {
     }
 
     private void disconnectSignals() {
-        if (surfaceSignals != null) {
-            surfaceSignals.disconnectAllSignals();
-            surfaceSignals = null;
+        releaseSurfaceSignals();
+        if (currentView != null) {
+            currentView.releaseInput();
         }
         if (signals != null) {
             signals.disconnectAllSignals();
-            signals.removeAllControllers();
+        }
+    }
+
+    /** Ends the handlers of the surface, which is another one each time the window is realized. */
+    private void releaseSurfaceSignals() {
+        if (surfaceSignals != null) {
+            surfaceSignals.release();
+            surfaceSignals = null;
         }
     }
 
@@ -634,7 +644,7 @@ public class Gtk4Window extends Window implements DmaBufPresenter {
             testTag = Gtk4TestSession.newTag();
         }
 
-        surfaceSignals = new Gtk4SignalHelper(windowArena, MethodHandles.lookup());
+        surfaceSignals = new Gtk4SignalHelper(MethodHandles.lookup());
         GdkFrameClock frameClock = surface.getFrameClock();
         if (!frameClock.isNull()) {
             // Allocations are final after the layout phase
@@ -650,10 +660,7 @@ public class Gtk4Window extends Window implements DmaBufPresenter {
 
     void onUnrealize(GtkWidget widget) {
         Gtk4Log.log(LIFECYCLE, "onUnrealize");
-        if (surfaceSignals != null) {
-            surfaceSignals.disconnectAllSignals();
-            surfaceSignals = null;
-        }
+        releaseSurfaceSignals();
         surface = null;
         toplevel = null;
     }
@@ -1801,7 +1808,7 @@ public class Gtk4Window extends Window implements DmaBufPresenter {
 
         currentView = view instanceof Gtk4View gtk4View ? gtk4View : null;
         if (currentView != null && signals != null) {
-            currentView.attach(this, viewWidget, signals);
+            currentView.attach(this, viewWidget);
             if (viewWidth > 0 && viewHeight > 0) {
                 currentView.notifyViewPosition(viewX, viewY);
                 currentView.notifyResize(viewWidth, viewHeight);

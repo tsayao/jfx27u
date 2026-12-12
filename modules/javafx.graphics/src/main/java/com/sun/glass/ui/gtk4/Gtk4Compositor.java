@@ -26,6 +26,7 @@ package com.sun.glass.ui.gtk4;
 
 import com.sun.glass.ui.Application;
 import com.sun.glass.ui.Pixels;
+import com.sun.glass.ui.gtk4.wrappers.GErrorException;
 import com.sun.glass.ui.gtk4.wrappers.GdkDisplay;
 import com.sun.glass.ui.gtk4.wrappers.GdkDmabufTextureBuilder;
 import com.sun.glass.ui.gtk4.wrappers.GdkTexture;
@@ -166,6 +167,11 @@ final class Gtk4Compositor {
             softwareTexture.unref();
         }
         softwareTexture = texture;
+        // No longer shown, once the pipeline presents its pixels instead
+        if (externalTexture != null) {
+            externalTexture.unref();
+            externalTexture = null;
+        }
     }
 
     // ---------------------------------------------------------------------
@@ -250,11 +256,17 @@ final class Gtk4Compositor {
         builder.setOffset(0, frame.offset());
         long token = EXTERNAL_TOKENS.getAndIncrement();
         EXTERNAL_RELEASES.put(token, () -> release(frame));
-        GdkTexture texture = builder.build(EXTERNAL_DESTROY_NOTIFY, MemorySegment.ofAddress(token));
-        builder.unref();
-        if (!texture.isNull()) {
-            return texture;
+        try {
+            GdkTexture texture = builder.build(EXTERNAL_DESTROY_NOTIFY, MemorySegment.ofAddress(token));
+            if (!texture.isNull()) {
+                return texture;
+            }
+        } catch (GErrorException e) {
+            Gtk4Log.log(COMPOSITOR, "cannot import a dma-buf: %s", e.getMessage());
+        } finally {
+            builder.unref();
         }
+        // GTK calls the destroy notify only for a texture it created
         Runnable cleanup = EXTERNAL_RELEASES.remove(token);
         if (cleanup != null) {
             cleanup.run();

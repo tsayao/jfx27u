@@ -24,6 +24,7 @@
  */
 package com.sun.glass.ui.gtk4;
 
+import com.sun.glass.ui.Application;
 import com.sun.glass.ui.Cursor;
 import com.sun.glass.ui.Pixels;
 import com.sun.glass.ui.Size;
@@ -32,6 +33,7 @@ import com.sun.glass.ui.gtk4.wrappers.GdkCursor;
 import com.sun.glass.ui.gtk4.wrappers.GdkTexture;
 import com.sun.glass.ui.gtk4.wrappers.GtkSettings;
 
+import java.lang.ref.Cleaner;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -39,6 +41,9 @@ final class Gtk4Cursor extends Cursor {
 
     private static final int DEFAULT_CURSOR_SIZE = 24;
     private static final Map<String, GdkCursor> namedCursors = new HashMap<>();
+    // Glass does not dispose of its cursors: the GDK cursor of a custom one is
+    // released once the cursor is no longer reachable
+    private static final Cleaner CLEANER = Cleaner.create();
 
     private GdkCursor gdkCursor;
 
@@ -58,7 +63,17 @@ final class Gtk4Cursor extends Cursor {
         }
         gdkCursor = GdkCursor.createFromTexture(texture, x, y, named("default"));
         texture.unref();
+        CLEANER.register(this, releaseOf(gdkCursor));
         return gdkCursor.getPointer().address();
+    }
+
+    /** Releases a GDK cursor on the event thread; static, so that it does not keep the Glass cursor. */
+    private static Runnable releaseOf(GdkCursor cursor) {
+        return () -> {
+            if (Application.GetApplication() != null) {
+                Application.invokeLater(cursor::unref);
+            }
+        };
     }
 
     /**

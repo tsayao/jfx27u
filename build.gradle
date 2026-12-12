@@ -2490,7 +2490,7 @@ project(":graphics") {
         "Gio.Cancellable", "Gio.AsyncResult", "Gio.InputStream", "Gio.MemoryInputStream",
         "Gio.OutputStream", "Gio.MemoryOutputStream", "Gio.NetworkMonitor", "Gio.DBusConnection",
         "Gio.UnixFDList",
-        "Gtk.Native", "Gtk.Root", "Gtk.Widget", "Gtk.Window", "Gtk.Box", "Gtk.LayoutManager",
+        "Gtk.Native", "Gtk.Root", "Gtk.Widget", "Gtk.Window", "Gtk.WindowGroup", "Gtk.Box", "Gtk.LayoutManager",
         "Gtk.CustomLayout", "Gtk.Overlay", "Gtk.Picture", "Gtk.CssProvider", "Gtk.StyleContext",
         "Gtk.HeaderBar", "Gtk.WindowControls", "Gtk.GraphicsOffload", "Gtk.Popover", "Gtk.Settings",
         "Gtk.EventController", "Gtk.EventControllerFocus", "Gtk.EventControllerKey",

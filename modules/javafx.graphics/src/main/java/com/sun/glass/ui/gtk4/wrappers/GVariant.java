@@ -42,6 +42,7 @@ import static com.sun.glass.ui.gtk4.wrappers.NativeSymbolLookup.isSymbolAvailabl
 import static com.sun.glass.ui.gtk4.wrappers.NativeSymbolLookup.readBytes;
 import static com.sun.glass.ui.gtk4.wrappers.NativeSymbolLookup.readString;
 import static com.sun.glass.ui.gtk4.wrappers.NativeSymbolLookup.readStringArray;
+import static com.sun.glass.ui.gtk4.wrappers.NativeSymbolLookup.readStringContainer;
 import static com.sun.glass.ui.gtk4.wrappers.NativeSymbolLookup.rethrow;
 
 public class GVariant {
@@ -602,7 +603,7 @@ public class GVariant {
                 throw rethrow(_t);
             }
             if (length != null && length.length > 0) length[0] = _length.get(ValueLayout.JAVA_LONG, 0L);
-            return readStringArray(_r, false);
+            return readStringContainer(_r);
         }
     }
 
@@ -638,7 +639,7 @@ public class GVariant {
                 throw rethrow(_t);
             }
             if (length != null && length.length > 0) length[0] = _length.get(ValueLayout.JAVA_LONG, 0L);
-            return readStringArray(_r, false);
+            return readStringContainer(_r);
         }
     }
 

@@ -215,6 +215,15 @@ final class NativeSymbolLookup {
         return result.toArray(new String[0]);
     }
 
+    /** Reads an array of strings of which the caller owns the array, but not the strings. */
+    static String[] readStringContainer(MemorySegment strv) {
+        String[] result = readStringArray(strv, false);
+        if (strv != null && strv.address() != 0) {
+            free(strv);
+        }
+        return result;
+    }
+
     static byte[] readBytes(MemorySegment data, long length, boolean free) {
         if (data == null || data.address() == 0) {
             return new byte[0];

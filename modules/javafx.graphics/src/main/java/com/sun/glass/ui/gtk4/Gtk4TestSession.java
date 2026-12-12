@@ -30,7 +30,6 @@ import com.sun.glass.ui.gtk4.wrappers.GLib;
 import com.sun.glass.ui.gtk4.wrappers.GMainContext;
 import com.sun.glass.ui.gtk4.wrappers.GUnixFDList;
 import com.sun.glass.ui.gtk4.wrappers.GVariant;
-import com.sun.glass.ui.gtk4.wrappers.GVariantType;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
@@ -179,7 +178,7 @@ final class Gtk4TestSession {
         connection.callSync(REMOTE_DESKTOP, session, REMOTE_DESKTOP_SESSION, "Start",
                 null, null, 0, -1, null).unref();
 
-        GVariant options = GVariant.createArray(GVariantType.create("{sv}"), new GVariant[0]);
+        GVariant options = Gtk4RemoteDesktopPortal.array("{sv}", new GVariant[0]);
         GUnixFDList[] fds = new GUnixFDList[1];
         GVariant reply = connection.callWithUnixFdListSync(REMOTE_DESKTOP, session, REMOTE_DESKTOP_SESSION,
                 "ConnectToEIS", GVariant.createTuple(new GVariant[] {options}), null, 0, -1, null, fds, null);

@@ -39,6 +39,7 @@ import com.sun.glass.ui.View;
 import com.sun.glass.ui.Window;
 import com.sun.glass.ui.gtk4.wrappers.Adw;
 import com.sun.glass.ui.gtk4.wrappers.AdwWindow;
+import com.sun.glass.ui.gtk4.wrappers.GLib;
 import com.sun.glass.ui.gtk4.wrappers.GListModel;
 import com.sun.glass.ui.gtk4.wrappers.GMainContext;
 import com.sun.glass.ui.gtk4.wrappers.GObject;
@@ -83,7 +84,7 @@ public final class Gtk4Application extends Application {
     private final Object queueLock = new Object();
     private final ArrayDeque<Runnable> runnableQueue = new ArrayDeque<>();
     private final ArrayDeque<NestedLoop> nestedLoops = new ArrayDeque<>();
-    private static final List<Arena> deferredArenas = new ArrayList<>();
+    private static final List<Runnable> deferredReleases = new ArrayList<>();
     private volatile boolean running;
 
     private GMainContext mainContext;
@@ -145,6 +146,7 @@ public final class Gtk4Application extends Application {
         running = true;
         mainContext = GMainContext.default_();
         final Thread toolkitThread = new Thread(() -> {
+            GLib.setPrgname(name);
             Gtk.init();
             if (ADWAITA) {
                 Adw.init();
@@ -158,9 +160,9 @@ public final class Gtk4Application extends Application {
             processRunnableQueue();
             while (running) {
                 iterate();
-                closeDeferredArenas();
+                runDeferredReleases();
             }
-            closeDeferredArenas();
+            runDeferredReleases();
         }, "Gtk4NativeMainLoopThread");
 
         eventThread = toolkitThread;
@@ -187,6 +189,18 @@ public final class Gtk4Application extends Application {
         while (running && mainContext.pending()) {
             mainContext.iteration(false);
         }
+    }
+
+    /**
+     * The program name is the Wayland app_id of the windows, which GTK reads
+     * as it maps them: without one they are all of "GTK Application". The
+     * desktop matches it with the StartupWMClass of the .desktop files, as it
+     * does the WM_CLASS of the GTK 3 glass, which is the same name.
+     */
+    @Override
+    public void setName(String name) {
+        super.setName(name);
+        GLib.setPrgname(this.name);
     }
 
     @Override
@@ -240,22 +254,30 @@ public final class Gtk4Application extends Application {
     }
 
     static void closeLater(Arena arena) {
-        synchronized (deferredArenas) {
-            deferredArenas.add(arena);
+        releaseLater(arena::close);
+    }
+
+    /**
+     * Releases something that native code on the stack may still use, once
+     * the main loop is back at its top level.
+     */
+    static void releaseLater(Runnable release) {
+        synchronized (deferredReleases) {
+            deferredReleases.add(release);
         }
     }
 
-    private static void closeDeferredArenas() {
-        Arena[] arenas;
-        synchronized (deferredArenas) {
-            if (deferredArenas.isEmpty()) {
+    private static void runDeferredReleases() {
+        Runnable[] releases;
+        synchronized (deferredReleases) {
+            if (deferredReleases.isEmpty()) {
                 return;
             }
-            arenas = deferredArenas.toArray(new Arena[0]);
-            deferredArenas.clear();
+            releases = deferredReleases.toArray(new Runnable[0]);
+            deferredReleases.clear();
         }
-        for (Arena arena : arenas) {
-            arena.close();
+        for (Runnable release : releases) {
+            release.run();
         }
     }
 
@@ -517,13 +539,42 @@ public final class Gtk4Application extends Application {
         GListModel monitors = display.getMonitors();
         int count = monitors.getNItems();
         Gtk4Log.log(SCREEN, "staticScreen_getScreens: monitorCount=%d", count);
-        Screen[] screens = new Screen[count];
+        GdkMonitor[] list = new GdkMonitor[count];
         for (int i = 0; i < count; i++) {
-            GdkMonitor monitor = monitors.getObject(i).cast(GdkMonitor::new);
-            screens[i] = toScreen(i, monitor);
-            monitor.unref();
+            list[i] = monitors.getObject(i).cast(GdkMonitor::new);
+        }
+        // Glass takes the first screen as the primary one, which GTK 4 does
+        // not know about: its order of the monitors is that of the Wayland outputs
+        int primary = primaryMonitor(list);
+        Screen[] screens = new Screen[count];
+        for (int i = 0, index = 1; i < count; i++) {
+            int id = i == primary ? 0 : index++;
+            screens[id] = toScreen(id, list[i]);
+            list[i].unref();
         }
         return screens;
+    }
+
+    /**
+     * The index of the primary monitor. Wayland has no primary monitor, and
+     * compositors usually put theirs at the origin of the layout (as Xwayland
+     * reports it to GTK 3): the monitor that contains the origin, else the nearest.
+     */
+    private static int primaryMonitor(GdkMonitor[] monitors) {
+        GdkRectangle g = new GdkRectangle(0, 0, 0, 0);
+        int best = 0;
+        long bestDistance = Long.MAX_VALUE;
+        for (int i = 0; i < monitors.length; i++) {
+            monitors[i].getGeometry(g);
+            long dx = Math.max(0, Math.max(g.x(), -(g.x() + g.width() - 1)));
+            long dy = Math.max(0, Math.max(g.y(), -(g.y() + g.height() - 1)));
+            long distance = dx * dx + dy * dy;
+            if (distance < bestDistance) {
+                best = i;
+                bestDistance = distance;
+            }
+        }
+        return best;
     }
 
     /**
