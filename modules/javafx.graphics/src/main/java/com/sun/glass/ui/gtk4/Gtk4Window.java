@@ -1024,19 +1024,36 @@ public class Gtk4Window extends Window implements DmaBufPresenter {
             popupPlacementChecked = true;
             return;
         }
-        Gtk4Log.log(POPUP, "updatePopupPosition: requested %d,%d placed %d,%d", popupX, popupY, x, y);
+        boolean flipped = isPopupFlipped();
+        Gtk4Log.log(POPUP, "updatePopupPosition: requested %d,%d placed %d,%d flipped=%b",
+                popupX, popupY, x, y, flipped);
         if (!popupPlacementChecked) {
-            // First placement after a request: compensate the popover's own offset
             popupPlacementChecked = true;
-            popoverOffsetX -= x - popupX;
-            popoverOffsetY -= y - popupY;
-            positionPopover();
-            return;
+            if (!flipped) {
+                // First placement after a request: compensate the popover's own offset
+                popoverOffsetX -= x - popupX;
+                popoverOffsetY -= y - popupY;
+                positionPopover();
+                return;
+            }
+            // The popup did not fit below its position (Glass does not know
+            // where the window is on the screen) and the compositor showed it
+            // above: the difference is not the popover's offset, and taking it
+            // as such would move the popup off the screen
         }
         // The compositor moved the popup to keep it on screen
         popupX = x;
         popupY = y;
         notifyMove(getScreenX(), getScreenY());
+    }
+
+    /**
+     * Whether the compositor flipped the popup to the other side of its
+     * pointing rectangle: the popover asks for its top edge (north) against
+     * the bottom of the rectangle.
+     */
+    private boolean isPopupFlipped() {
+        return surface.cast(GdkPopup::wrap).getSurfaceAnchor() != Gdk.GRAVITY_NORTH;
     }
 
     /**
